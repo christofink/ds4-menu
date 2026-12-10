@@ -1,0 +1,17 @@
+{
+  "port": 8000,
+  "models": [
+    {
+      "name": "GLM 5.3 Flash",
+      "cwd": "~/ds4",
+      "command": ["~/ds4/ds4-server", "-m", "~/models/GLM-5.3-Flash-Q2.gguf",
+                  "--host", "127.0.0.1", "--port", "8000"]
+    },
+    {
+      "name": "Qwen 3.8 Flash Next",
+      "cwd": "~/ds4",
+      "command": ["~/ds4/ds4-server", "-m", "~/models/Qwen3.8-Flash-Next-Q4.gguf",
+                  "--host", "127.0.0.1", "--port", "8000"]
+    }
+  ]
+}

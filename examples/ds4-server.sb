@@ -1,0 +1,110 @@
+(version 1)
+
+;; Example Seatbelt profile for ds4-server, for setup 2 in docs/sandboxing.md.
+;;
+;; Parameters (pass each with sandbox-exec -D NAME=/full/path):
+;;   DS4_DIR     the folder holding ds4-server and its metal/ folder
+;;   MODEL_DIR   the folder holding the model files
+;;
+;; What it does: the server can read the engine and the models, listen on
+;; port 8000 and write its lock file. It can't read the rest of your home
+;; folder, write anywhere else, connect out (internet or local sockets), look
+;; up hostnames, run other programs, signal your other processes or read the
+;; clipboard.
+;;
+;; Treat it as a starting point and test it on your own Mac. Sandbox rules are
+;; not a documented, stable interface, and they can change between macOS
+;; versions. See "What was tested" in the README for where this one has run.
+;;
+;; In this language the LAST matching rule wins, so each "allow" list comes
+;; after the "deny" it carves an exception from.
+
+;; Start from the macOS defaults. The GPU (Metal) needs a long list of system
+;; services, and a profile that starts from "deny everything" breaks it. If a
+;; change here breaks the GPU, undo it and change one rule at a time.
+;;
+;; The price of that base: this profile limits files, the network and other
+;; processes. It does not limit the system services (Mach services) a process
+;; can talk to, beyond the few named below, and it leaves the temporary and
+;; cache folders under /private/var/folders readable.
+(allow default)
+
+;; ---- 1. Network: listen on port 8000, nothing out ---------------------------
+;; No filter on the outbound rule, so it covers local (Unix) sockets as well as
+;; the internet. Local sockets matter: Docker, ssh-agent and password managers
+;; all take commands over one.
+(deny network-outbound)
+(deny network-inbound (local ip "*:*"))
+(deny network-bind (local ip "*:*"))
+
+;; "localhost" here means every address on the Mac, not just 127.0.0.1. The
+;; sandbox can't pin the address, so always start ds4-server with
+;; "--host 127.0.0.1". A server that has been taken over could still listen on
+;; port 8000 on every network interface; a firewall is what stops that.
+;;
+;; A port number is enforced on bind, but a port number on the inbound rule
+;; makes listen() fail. So the port is pinned on bind and inbound is left open:
+;; the process can only listen on a port it could bind. To use another port,
+;; change 8000 here.
+(allow network-bind (local ip "localhost:8000"))
+(allow network-inbound (local ip "localhost:*"))
+
+;; Block DNS as well, otherwise data can leak out encoded in hostname lookups.
+(deny mach-lookup (global-name "com.apple.dnssd.service"))
+
+;; Block the system download service that makes web requests on a
+;; process's behalf.
+(deny mach-lookup
+  (global-name "com.apple.nsurlsessiond")
+  (global-name "com.apple.nsurlsessiond.NSURLSessionProxyService"))
+
+;; ---- 2. Reads: nothing under /Users or /Volumes except engine and models ----
+;; Names and sizes along the way stay visible (metadata), because programs
+;; need them to walk a path. File contents and folder listings don't.
+(deny file-read* (subpath "/Users") (subpath "/Volumes"))
+(allow file-read-metadata (subpath "/Users") (subpath "/Volumes"))
+(allow file-read*
+  (subpath (param "DS4_DIR"))
+  (subpath (param "MODEL_DIR")))
+
+;; ---- 3. Writes: the lock file, nothing else ---------------------------------
+;; ds4 writes its process ID to /tmp/ds4.lock on every start and exits if it
+;; can't. Prompts only reach the disk through --kv-disk-dir and --trace; with
+;; this rule those options fail instead of writing.
+(deny file-write*)
+(allow file-write*
+  (literal "/private/tmp/ds4.lock")
+  (literal "/dev/null")
+  (literal "/dev/dtracehelper"))
+
+;; ---- 4. No terminal ----------------------------------------------------------
+;; The server prints to the terminal it was started in, which is already open
+;; and keeps working. This stops it opening the terminal again to read what is
+;; typed there or change its settings.
+(deny file-read* file-ioctl (regex #"^/dev/tty"))
+
+;; ---- 5. No other programs ----------------------------------------------------
+;; ds4-server starts no other programs, so it may run nothing outside its own
+;; folder. Anything started through open, AppleScript or a launchd job would
+;; run OUTSIDE this sandbox.
+(deny process-exec)
+(allow process-exec (subpath (param "DS4_DIR")))
+(deny job-creation)
+(deny appleevent-send)
+
+;; If ds4-server fails to start under the sandbox, this line is the first suspect.
+(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))
+
+;; ---- 6. Hands off your other processes ----------------------------------------
+;; Without these, a process running as you can signal your other programs and
+;; read the clipboard. "(deny signal (target others))" looks like the natural
+;; rule but has no effect; this pair does.
+;;
+;; Not covered: the command lines of other processes stay readable. No rule
+;; tried here stopped that. Running the server as a separate user (setup 3)
+;; is what hides your processes' environment from it.
+(deny signal)
+(allow signal (target self))
+(deny mach-lookup
+  (global-name "com.apple.pasteboard.1")
+  (global-name "com.apple.pboard"))

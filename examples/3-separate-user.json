@@ -1,0 +1,21 @@
+{
+  "port": 8000,
+  "sudoSignIn": true,
+  "selectionFile": "/opt/ds4/SELECTED",
+  "externalMatch": "sudo .*-u ds4runner /opt/ds4/run-server\\.sh$",
+  "externalStop": ["/usr/bin/sudo", "-u", "ds4runner", "/usr/bin/pkill", "-INT", "-x", "ds4-server"],
+  "models": [
+    {
+      "name": "GLM 5.3 Flash",
+      "select": "GLM-5.3-Flash-Q2.gguf",
+      "cwd": "/opt/ds4",
+      "command": ["/usr/bin/sudo", "-H", "-u", "ds4runner", "/opt/ds4/run-server.sh"]
+    },
+    {
+      "name": "Qwen 3.8 Flash Next",
+      "select": "Qwen3.8-Flash-Next-Q4.gguf",
+      "cwd": "/opt/ds4",
+      "command": ["/usr/bin/sudo", "-H", "-u", "ds4runner", "/opt/ds4/run-server.sh"]
+    }
+  ]
+}

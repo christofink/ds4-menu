@@ -1,0 +1,22 @@
+{
+  "port": 8000,
+  "sudoSignIn": true,
+  "readyPattern": "relay: serving",
+  "relaySocket": "~/.ds4-relay/ds4.sock",
+  "selectionFile": "/opt/ds4/SELECTED",
+  "externalMatch": "/opt/ds4/relay\\.py$",
+  "externalStop": ["/usr/bin/sudo", "-u", "ds4runner", "/usr/bin/pkill", "-INT", "-x", "ds4-server"],
+  "logFilter": false,
+  "models": [
+    {
+      "name": "GLM 5.3 Flash",
+      "select": "GLM-5.3-Flash-Q2.gguf",
+      "command": ["/opt/ds4/relay.py"]
+    },
+    {
+      "name": "Qwen 3.8 Flash Next",
+      "select": "Qwen3.8-Flash-Next-Q4.gguf",
+      "command": ["/opt/ds4/relay.py"]
+    }
+  ]
+}
